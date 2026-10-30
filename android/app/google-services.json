@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "499859236648",
+    "project_id": "cci-event",
+    "storage_bucket": "cci-event.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:499859236648:android:b88dbb93dd49be33ba121d",
+        "android_client_info": {
+          "package_name": "com.ccievents.cci_events"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBsDlbxmiTYkszvaJn6zLEHD56s1JwvHBU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

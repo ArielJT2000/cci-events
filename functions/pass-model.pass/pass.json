@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "passTypeIdentifier": "pass.com.cci.eventos",
+  "teamIdentifier": "TEAMID",
+  "organizationName": "CCI Eventos",
+  "description": "Pase CCI Eventos",
+  "logoText": "",
+  "foregroundColor": "rgb(255, 255, 255)",
+  "backgroundColor": "rgb(42, 42, 42)",
+  "labelColor": "rgb(180, 180, 180)",
+  "eventTicket": {
+    "headerFields": [
+      {
+        "key": "event",
+        "label": "EVENTO",
+        "value": "CCI Eventos"
+      }
+    ],
+    "primaryFields": [
+      {
+        "key": "guest",
+        "label": "NOMBRE DEL CLIENTE",
+        "value": "Participante"
+      }
+    ],
+    "secondaryFields": [],
+    "auxiliaryFields": [
+      {
+        "key": "location",
+        "label": "UBICACIÓN",
+        "value": "CCI San Pedro Sula"
+      },
+      {
+        "key": "date",
+        "label": "FECHA",
+        "value": "—"
+      },
+      {
+        "key": "start",
+        "label": "INICIO",
+        "value": "—"
+      }
+    ],
+    "backFields": [
+      {
+        "key": "instructions",
+        "label": "Instrucciones",
+        "value": "Muestra este pase en la entrada. El QR es personal."
+      }
+    ]
+  },
+  "barcode": {
+    "format": "PKBarcodeFormatQR",
+    "message": "cci://pase/PLACEHOLDER",
+    "messageEncoding": "iso-8859-1",
+    "altText": "Activo"
+  }
+}

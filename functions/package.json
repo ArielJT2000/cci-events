@@ -1,0 +1,17 @@
+{
+  "name": "cci-events-functions",
+  "description": "Envío de pases por correo (Resend) + Apple Wallet (.pkpass)",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "type": "commonjs",
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.3.0",
+    "google-auth-library": "^11.3.2",
+    "jsonwebtoken": "^9.0.3",
+    "passkit-generator": "^3.7.0"
+  },
+  "private": true
+}

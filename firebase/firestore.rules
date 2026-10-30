@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Solo personal con email/contraseña (cuentas creadas en Console).
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    match /events/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.name is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.active is bool;
+      allow update: if signedIn();
+      allow delete: if signedIn();
+    }
+
+    match /attendees/{id} {
+      allow read: if signedIn();
+
+      // Campos opcionales: needsRefreshment, boughtShirt, shirtSize,
+      // ministry, notes, paymentMethod, emailSentAt. create/update los aceptan.
+      allow create: if signedIn()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.eventId is string
+        && request.resource.data.token is string
+        && request.resource.data.name is string
+        && request.resource.data.phone is string
+        && request.resource.data.email is string
+        && request.resource.data.createdAt is timestamp
+        && (!('needsRefreshment' in request.resource.data) || request.resource.data.needsRefreshment is bool)
+        && (!('boughtShirt' in request.resource.data) || request.resource.data.boughtShirt is bool)
+        && (!('shirtSize' in request.resource.data) || request.resource.data.shirtSize is string)
+        && (!('ministry' in request.resource.data) || request.resource.data.ministry is string)
+        && (!('notes' in request.resource.data) || request.resource.data.notes is string)
+        && (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod is string)
+        && (!('emailSentAt' in request.resource.data) || request.resource.data.emailSentAt is timestamp);
+
+      allow update: if signedIn()
+        && request.resource.data.eventId == resource.data.eventId
+        && request.resource.data.token == resource.data.token
+        && request.resource.data.phone == resource.data.phone
+        && request.resource.data.email == resource.data.email
+        && (!('needsRefreshment' in request.resource.data) || request.resource.data.needsRefreshment is bool)
+        && (!('boughtShirt' in request.resource.data) || request.resource.data.boughtShirt is bool)
+        && (!('shirtSize' in request.resource.data) || request.resource.data.shirtSize is string)
+        && (!('ministry' in request.resource.data) || request.resource.data.ministry is string)
+        && (!('notes' in request.resource.data) || request.resource.data.notes is string)
+        && (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod is string)
+        && (!('emailSentAt' in request.resource.data) || request.resource.data.emailSentAt is timestamp);
+
+      allow delete: if signedIn();
+    }
+  }
+}

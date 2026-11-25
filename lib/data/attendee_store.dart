@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -200,6 +201,15 @@ class AttendeeStore extends ChangeNotifier {
       attendees.where((attendee) => attendee.checkedIn).length;
 
   int get pendingCount => total - checkedInCount;
+
+  int get emailPendingCount =>
+      attendees.where((attendee) => attendee.needsPassDelivery).length;
+
+  int get emailSentCount =>
+      attendees.where((attendee) => attendee.showsPassAsSent).length;
+
+  int get cashCount =>
+      attendees.where((attendee) => attendee.paysInCash).length;
 
   int checkedInCountForDay(int day) =>
       attendees.where((attendee) => attendee.checkedInOnDay(day)).length;
@@ -737,7 +747,7 @@ class AttendeeStore extends ChangeNotifier {
   Future<CheckInResult> checkIn(String rawCode, {int? day}) async {
     final event = selectedEvent;
     final eventId = _selectedEventId;
-    // Multi-día: no registrar ingresos antes de las 5:00 a.m.
+    // Multi-día: no registrar ingresos antes de las 6:00 a.m.
     if (event != null && !event.isCheckInOpen()) {
       return CheckInResult(
         status: CheckInStatus.unknown,
@@ -811,6 +821,14 @@ class AttendeeStore extends ChangeNotifier {
         notifyListeners();
         await _persistLocal();
       }
+      // Google Wallet: No activo / COMPLETED (Apple sin push en v1).
+      unawaited(
+        _syncWalletAfterCheckIn(
+          token: updated.token,
+          durationDays: event?.days ?? 1,
+          day: dayNumber,
+        ),
+      );
       return CheckInResult(
         status: CheckInStatus.admitted,
         attendees: nextAll,
@@ -828,6 +846,25 @@ class AttendeeStore extends ChangeNotifier {
       attendee: updated,
       day: dayNumber,
     );
+  }
+
+  Future<void> _syncWalletAfterCheckIn({
+    required String token,
+    required int durationDays,
+    required int day,
+  }) async {
+    try {
+      final callable = FirebaseFunctions.instanceFor(
+        region: 'us-central1',
+      ).httpsCallable('syncWalletAfterCheckIn');
+      await callable.call(<String, dynamic>{
+        'token': token,
+        'durationDays': durationDays,
+        'day': day,
+      });
+    } catch (error) {
+      debugPrint('syncWalletAfterCheckIn error: $error');
+    }
   }
 
   /// Elimina un pase/registro (pendiente o ya ingresado).
@@ -848,6 +885,47 @@ class AttendeeStore extends ChangeNotifier {
     notifyListeners();
     await _persistLocal();
     return true;
+  }
+
+  /// Borra todas las personas del evento seleccionado (ensayos / reset).
+  Future<int> clearSelectedEventAttendees() async {
+    final eventId = _selectedEventId;
+    if (eventId == null) return 0;
+    final targets = _attendees
+        .where((attendee) => attendee.eventId == eventId)
+        .toList();
+    if (targets.isEmpty) return 0;
+
+    if (_useCloud) {
+      try {
+        var batch = FirebaseFirestore.instance.batch();
+        var ops = 0;
+        Future<void> flush() async {
+          if (ops == 0) return;
+          await batch.commit();
+          batch = FirebaseFirestore.instance.batch();
+          ops = 0;
+        }
+
+        for (final attendee in targets) {
+          batch.delete(_attendeesCol.doc(attendee.id));
+          ops++;
+          if (ops >= 400) await flush();
+        }
+        await flush();
+      } catch (error) {
+        debugPrint('Firestore clear attendees error: $error');
+        return 0;
+      }
+    }
+
+    _pendingCloudAttendeeIds.clear();
+    _attendees = _attendees
+        .where((attendee) => attendee.eventId != eventId)
+        .toList();
+    notifyListeners();
+    await _persistLocal();
+    return targets.length;
   }
 
   @Deprecated('Usa deleteAttendee')

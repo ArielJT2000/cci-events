@@ -4,7 +4,7 @@
   "teamIdentifier": "TEAMID",
   "organizationName": "CCI Eventos",
   "description": "Pase CCI Eventos",
-  "logoText": "",
+  "logoText": " ",
   "foregroundColor": "rgb(255, 255, 255)",
   "backgroundColor": "rgb(42, 42, 42)",
   "labelColor": "rgb(180, 180, 180)",

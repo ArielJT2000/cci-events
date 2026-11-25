@@ -4,7 +4,7 @@ import '../app/theme.dart';
 import '../services/auth_service.dart';
 import 'widgets.dart';
 
-/// Login de personal. Sin opción de registrarse (cuentas en Firebase Console).
+/// Login de personal. Sin opción de registrarse (cuentas las crea un admin).
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -153,7 +153,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 18),
                     const Text(
-                      'No hay registro en la app. Si necesitas acceso, pide a un administrador que te cree la cuenta en Firebase.',
+                      'No hay registro en la app. Si necesitas acceso, pide a un administrador que te cree una cuenta.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: CciColors.muted,

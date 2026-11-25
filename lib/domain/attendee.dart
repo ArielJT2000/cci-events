@@ -80,6 +80,12 @@ class Attendee {
 
   bool get passEmailSent => emailSentAt != null;
 
+  /// Efectivo siempre cuenta como “por enviar” (entrega manual en puerta).
+  bool get needsPassDelivery => paysInCash || !passEmailSent;
+
+  /// Solo no-efectivo con correo marcado se muestra como “enviado”.
+  bool get showsPassAsSent => !paysInCash && passEmailSent;
+
   bool get checkedIn => checkIns.isNotEmpty;
 
   bool checkedInOnDay(int day) => checkIns.containsKey(day);

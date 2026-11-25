@@ -80,13 +80,69 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Las inscripciones y el control de ingreso se guardan en Firebase (proyecto CCI EVENT). Este teléfono y otras puertas ven la misma lista en tiempo real. También queda una copia local por si no hay red.',
+            'Las inscripciones y el control de ingreso se sincronizan en la nube. Este teléfono y otras puertas ven la misma lista en tiempo real. También queda una copia local por si no hay red.',
             style: TextStyle(color: CciColors.muted, height: 1.4),
           ),
           const SizedBox(height: 8),
           const Text(
-            'El pase se envía por correo (Resend) con PDF, Google Wallet y, si hay certificados, Apple Wallet (.pkpass). Detalle en firebase/EMAIL_WALLET.md.',
+            'El pase se envía por correo con PDF, Google Wallet y, si hay certificados, Apple Wallet (.pkpass).',
             style: TextStyle(color: CciColors.muted, height: 1.4),
+          ),
+          const SizedBox(height: 28),
+          const Text(
+            'Datos de ensayo',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Borra todas las personas del evento activo (local y nube). '
+            'El evento se mantiene.',
+            style: TextStyle(color: CciColors.muted, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          CciButton(
+            label: 'Borrar personas del evento',
+            primary: false,
+            onPressed: () async {
+              final store = _store;
+              if (store == null || store.selectedEvent == null) {
+                showCciMessage(context, 'Selecciona un evento primero.');
+                return;
+              }
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  backgroundColor: CciColors.card,
+                  title: const Text('¿Borrar personas?'),
+                  content: Text(
+                    'Se eliminarán ${store.total} registros de '
+                    '“${store.selectedEvent!.name}”.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text(
+                        'Borrar',
+                        style: TextStyle(color: CciColors.bad),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              final removed = await store.clearSelectedEventAttendees();
+              if (!context.mounted) return;
+              showCciMessage(
+                context,
+                removed > 0
+                    ? 'Se borraron $removed personas.'
+                    : 'No había personas que borrar.',
+              );
+            },
           ),
           const SizedBox(height: 28),
           const Text('Sesión', style: TextStyle(fontWeight: FontWeight.w700)),

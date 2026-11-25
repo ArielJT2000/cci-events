@@ -4,32 +4,33 @@
   "teamIdentifier": "TEAMID",
   "organizationName": "CCI Eventos",
   "description": "Pase CCI Eventos",
-  "logoText": "",
+  "logoText": " ",
   "foregroundColor": "rgb(255, 255, 255)",
   "backgroundColor": "rgb(42, 42, 42)",
   "labelColor": "rgb(180, 180, 180)",
   "eventTicket": {
     "headerFields": [
       {
-        "key": "event",
-        "label": "EVENTO",
-        "value": "CCI Eventos"
+        "key": "code",
+        "label": "CÓDIGO",
+        "value": "—————"
       }
     ],
     "primaryFields": [
       {
         "key": "guest",
-        "label": "NOMBRE DEL CLIENTE",
+        "label": "NOMBRE",
         "value": "Participante"
       }
     ],
-    "secondaryFields": [],
-    "auxiliaryFields": [
+    "secondaryFields": [
       {
-        "key": "location",
-        "label": "UBICACIÓN",
-        "value": "CCI San Pedro Sula"
-      },
+        "key": "event",
+        "label": "EVENTO",
+        "value": "CCI Eventos"
+      }
+    ],
+    "auxiliaryFields": [
       {
         "key": "date",
         "label": "FECHA",
@@ -37,7 +38,7 @@
       },
       {
         "key": "start",
-        "label": "INICIO",
+        "label": "HORA",
         "value": "—"
       }
     ],

@@ -54,7 +54,7 @@ class AuthService {
         case 'network-request-failed':
           return 'Sin conexión. Revisa tu red.';
         case 'operation-not-allowed':
-          return 'Correo/contraseña no está activo en Firebase Authentication.';
+          return 'El inicio de sesión con correo no está activo. Contacta a un administrador.';
         default:
           return 'No se pudo iniciar sesión (${error.code}).';
       }

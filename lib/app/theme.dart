@@ -24,6 +24,7 @@ abstract final class CciAssets {
   static const logo = 'assets/brand/logo_cci_globo.png';
   static const splashLogo = 'assets/brand/splash_logo.png';
   static const logoGloboGris = 'assets/brand/logo_globo_gris.png';
+  static const logoGloboBlanco = 'assets/brand/logo_globo_blanco.png';
 
   /// Globo gris sobre fondo blanco para el centro del QR.
   static const qrLogo = 'assets/brand/qr_logo_cci.png';

@@ -4,6 +4,9 @@ const LOGO_URL =
 /** Botón oficial “Agregar a Google Wallet” (es-419). */
 const GOOGLE_WALLET_BTN_URL =
   "https://cci-event.web.app/brand/add_to_google_wallet.png";
+/** Botón “Agregar a Apple Wallet” (hosted; Gmail no usa data:image). */
+const APPLE_WALLET_BTN_URL =
+  "https://cci-event.web.app/brand/add_to_apple_wallet.png?v=20261125c";
 
 /**
  * HTML del correo de pase — tema claro (Gmail) + logo gris oscuro.
@@ -15,6 +18,7 @@ function buildPassEmailHtml({
   pdfUrl,
   pkpassUrl,
   googleWalletUrl,
+  smartWalletUrl,
   calendarUrl,
   tokenLabel,
   startsAtLabel,
@@ -35,19 +39,26 @@ function buildPassEmailHtml({
       ? " El mismo QR sirve cada día del evento."
       : " Presenta el QR en la entrada.";
 
-  const appleHref = pkpassUrl || pdfUrl || "#";
-  const androidHref = googleWalletUrl || pdfUrl || "#";
   const calendarHref = calendarUrl || pdfUrl || "#";
   const downloadHref = pdfUrl || "#";
   // Solo HTTPS: Gmail/Apple Mail no muestran data:image (queda el ícono roto).
   const logoSrc = logoUrl || LOGO_URL;
 
-  const appleLabel = pkpassUrl
-    ? "Agregar a Apple Wallet"
-    : "Apple Wallet (PDF)";
-
-  const googleWalletButton = googleWalletUrl
-    ? `<a href="${escapeHtml(androidHref)}" style="display:inline-block;margin:0 6px 14px 0;text-decoration:none;border:0;line-height:0;">
+  // CTA con badge nativo Apple; al abrir detecta iOS/Android y redirige.
+  const walletHref = smartWalletUrl || pkpassUrl || googleWalletUrl || null;
+  const appleBadge = walletHref
+    ? `<a href="${escapeHtml(walletHref)}" style="display:inline-block;margin:0 0 8px 0;text-decoration:none;border:0;line-height:0;">
+                  <img
+                    src="${escapeHtml(APPLE_WALLET_BTN_URL)}"
+                    width="180"
+                    height="54"
+                    alt="Agregar a Apple Wallet"
+                    style="display:block;width:180px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;"
+                  />
+                </a>`
+    : "";
+  const googleBadge = googleWalletUrl
+    ? `<a href="${escapeHtml(smartWalletUrl || googleWalletUrl)}" style="display:inline-block;margin:0 0 12px 0;text-decoration:none;border:0;line-height:0;">
                   <img
                     src="${escapeHtml(GOOGLE_WALLET_BTN_URL)}"
                     width="220"
@@ -56,9 +67,13 @@ function buildPassEmailHtml({
                     style="display:block;width:220px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;"
                   />
                 </a>`
-    : `<a href="${escapeHtml(androidHref)}" style="display:inline-block;padding:13px 18px;border:1px solid #222222;border-radius:999px;color:#222222;text-decoration:none;font-size:14px;font-weight:600;margin:0 6px 12px 0;">
-                  Google Wallet (PDF)
-                </a>`;
+    : "";
+  const walletButton = appleBadge || googleBadge
+    ? `${appleBadge}${googleBadge}
+                <p style="margin:0 0 16px;font-size:12px;color:#888888;line-height:1.4;">
+                  En el teléfono se abre el Wallet de tu sistema.
+                </p>`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -105,10 +120,7 @@ function buildPassEmailHtml({
                   : `<div style="height:14px;"></div>`
               }
               <div style="text-align:center;padding:4px 0 8px;">
-                <a href="${escapeHtml(appleHref)}" style="display:inline-block;padding:13px 18px;border:1px solid #222222;border-radius:999px;color:#222222;text-decoration:none;font-size:14px;font-weight:600;margin:0 6px 12px 0;background:#ffffff;">
-                  ${escapeHtml(appleLabel)}
-                </a>
-                ${googleWalletButton}
+                ${walletButton}
               </div>
               <div style="text-align:center;padding:0 0 18px;">
                 <a href="${escapeHtml(calendarHref)}" style="display:inline-block;padding:13px 22px;background:#1a73e8;border-radius:999px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;margin:0 6px 10px 0;">

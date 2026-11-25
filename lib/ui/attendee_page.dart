@@ -250,7 +250,7 @@ class _AttendeePageState extends State<AttendeePage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              EmailStatusChip(sent: attendee.passEmailSent),
+              EmailStatusChip(sent: attendee.showsPassAsSent),
               StatusChip(checkedIn: attendee.checkedIn),
               _ExtraChip(label: 'Refrigerio: ${attendee.refreshmentLabel}'),
               _ExtraChip(label: 'Camisa: ${attendee.shirtLabel}'),
@@ -273,16 +273,7 @@ class _AttendeePageState extends State<AttendeePage> {
           ],
           const SizedBox(height: 22),
           Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: CciColors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: CciQrCode(data: attendee.qrPayload, size: 220),
-              ),
-            ),
+            child: CciQrCode(data: attendee.qrPayload, size: 220, onDark: true),
           ),
           const SizedBox(height: 12),
           const Text(

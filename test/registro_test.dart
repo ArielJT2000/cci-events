@@ -15,7 +15,7 @@ Future<AttendeeStore> _storeWithEvent({int durationDays = 1}) async {
 }
 
 void main() {
-  test('multi-día abre check-in a las 5:00 a.m.; un día siempre abierto', () {
+  test('multi-día abre check-in a las 6:00 a.m.; un día siempre abierto', () {
     final multi = CciEvent(
       id: 'e1',
       name: 'Cumbre',
@@ -26,10 +26,11 @@ void main() {
     final single = multi.copyWith(durationDays: 1);
     expect(single.isCheckInOpen(now: DateTime(2026, 3, 4, 3, 0)), isTrue);
     expect(multi.isCheckInOpen(now: DateTime(2026, 3, 4, 3, 0)), isFalse);
-    expect(multi.isCheckInOpen(now: DateTime(2026, 3, 4, 5, 0)), isTrue);
-    // Antes de las 5 a.m. del 5-mar cuenta como día 1 (rollover 5:00).
-    expect(multi.suggestedDay(now: DateTime(2026, 3, 5, 4, 30)), 1);
-    expect(multi.suggestedDay(now: DateTime(2026, 3, 5, 5, 0)), 2);
+    expect(multi.isCheckInOpen(now: DateTime(2026, 3, 4, 5, 0)), isFalse);
+    expect(multi.isCheckInOpen(now: DateTime(2026, 3, 4, 6, 0)), isTrue);
+    // Antes de las 6 a.m. del 5-mar cuenta como día 1 (rollover 6:00).
+    expect(multi.suggestedDay(now: DateTime(2026, 3, 5, 5, 30)), 1);
+    expect(multi.suggestedDay(now: DateTime(2026, 3, 5, 6, 0)), 2);
   });
 
   test('un pase solo ingresa una vez el mismo día', () async {

@@ -8,7 +8,13 @@ import 'cci_nav.dart';
 import 'scope.dart';
 import 'widgets.dart';
 
-enum _PeopleFilter { registered, emailPending, emailSent }
+enum _PeopleFilter {
+  registered,
+  checkedIn,
+  notCheckedIn,
+  emailPending,
+  emailSent,
+}
 
 class PeoplePage extends StatefulWidget {
   const PeoplePage({super.key});
@@ -59,23 +65,23 @@ class _PeoplePageState extends State<PeoplePage> {
                   event.name,
                   style: const TextStyle(color: CciColors.muted),
                 ),
-              Builder(
-                builder: (_) {
-                  final all = store.attendees;
-                  final cash = all.where((a) => a.paysInCash).length;
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${all.length} registradas'
-                      '${cash > 0 ? ' · $cash en efectivo' : ''}',
-                      style: TextStyle(
-                        color: cash > 0 ? CciColors.warn : CciColors.muted,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                  );
-                },
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${store.total} · ${store.checkedInCount} ingresaron · '
+                  '${store.pendingCount} sin ingreso\n'
+                  '${store.emailSentCount} enviados · '
+                  '${store.emailPendingCount} por enviar'
+                  '${store.cashCount > 0 ? ' (${store.cashCount} efectivo)' : ''}',
+                  style: TextStyle(
+                    color: store.cashCount > 0
+                        ? CciColors.warn
+                        : CciColors.muted,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
               ),
             ],
           ),
@@ -98,7 +104,9 @@ class _PeoplePageState extends State<PeoplePage> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             children: [
-              _chip('Registrados', _PeopleFilter.registered),
+              _chip('Todos', _PeopleFilter.registered),
+              _chip('Ingresaron', _PeopleFilter.checkedIn),
+              _chip('Sin ingreso', _PeopleFilter.notCheckedIn),
               _chip('Por enviar', _PeopleFilter.emailPending),
               _chip('Enviados', _PeopleFilter.emailSent),
             ],
@@ -134,16 +142,25 @@ class _PeoplePageState extends State<PeoplePage> {
                         attendee.ministry.trim(),
                     ];
                     return ListTile(
-                      title: Text(attendee.name),
-                      subtitle: Text(
-                        [
-                          if (attendee.email.isNotEmpty) attendee.email,
-                          formatPhone(attendee.phone),
-                          attendee.daysSummary(days),
-                          if (extras.isNotEmpty) extras.join(' · '),
-                        ].join('\n'),
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
                       ),
-                      isThreeLine: extras.isNotEmpty,
+                      title: Text(attendee.name),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 4),
+                        child: Text(
+                          [
+                            if (attendee.email.isNotEmpty) attendee.email,
+                            formatPhone(attendee.phone),
+                            attendee.daysSummary(days),
+                            if (extras.isNotEmpty) extras.join(' · '),
+                          ].join('\n'),
+                        ),
+                      ),
+                      isThreeLine: true,
                       trailing: _trailingChip(attendee),
                       onTap: () =>
                           cciPush<void>(context, AttendeePage(id: attendee.id)),
@@ -157,19 +174,29 @@ class _PeoplePageState extends State<PeoplePage> {
   }
 
   Widget _trailingChip(Attendee attendee) {
-    // En Registrados mostramos estado del correo (lo que confunde con "Pendiente").
+    final emailChip = EmailStatusChip(
+      sent: attendee.showsPassAsSent,
+      compact: true,
+    );
     return switch (_filter) {
-      _PeopleFilter.registered => Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          EmailStatusChip(sent: attendee.passEmailSent),
-          const SizedBox(height: 4),
-          StatusChip(checkedIn: attendee.checkedIn),
-        ],
+      _PeopleFilter.registered ||
+      _PeopleFilter.checkedIn ||
+      _PeopleFilter.notCheckedIn => SizedBox(
+        width: 92,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            direction: Axis.vertical,
+            spacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              emailChip,
+              StatusChip(checkedIn: attendee.checkedIn, compact: true),
+            ],
+          ),
+        ),
       ),
-      _PeopleFilter.emailPending ||
-      _PeopleFilter.emailSent => EmailStatusChip(sent: attendee.passEmailSent),
+      _PeopleFilter.emailPending || _PeopleFilter.emailSent => emailChip,
     };
   }
 
@@ -207,9 +234,10 @@ class _PeoplePageState extends State<PeoplePage> {
   bool _matchesFilter(Attendee attendee) {
     return switch (_filter) {
       _PeopleFilter.registered => true,
-      _PeopleFilter.emailPending =>
-        attendee.email.isNotEmpty && !attendee.passEmailSent,
-      _PeopleFilter.emailSent => attendee.passEmailSent,
+      _PeopleFilter.checkedIn => attendee.checkedIn,
+      _PeopleFilter.notCheckedIn => !attendee.checkedIn,
+      _PeopleFilter.emailPending => attendee.needsPassDelivery,
+      _PeopleFilter.emailSent => attendee.showsPassAsSent,
     };
   }
 

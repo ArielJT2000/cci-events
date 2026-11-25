@@ -18,6 +18,20 @@
         "destination": "/privacidad/index.html"
       },
       {
+        "source": "/p/**",
+        "function": {
+          "functionId": "downloadPkPass",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/w/**",
+        "function": {
+          "functionId": "openWallet",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

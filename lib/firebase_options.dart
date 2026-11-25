@@ -70,6 +70,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '499859236648',
     projectId: 'cci-event',
     storageBucket: 'cci-event.firebasestorage.app',
-    iosBundleId: 'com.ccievents.cciEvents',
+    iosBundleId: 'com.ccievents.app',
   );
 }

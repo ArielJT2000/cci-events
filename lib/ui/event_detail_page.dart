@@ -46,6 +46,7 @@ class EventDetailPage extends StatelessWidget {
 
     final selected = event;
     final days = selected.days;
+    final cash = store.cashCount;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -55,8 +56,8 @@ class EventDetailPage extends StatelessWidget {
         children: [
           Text(
             days == 1
-                ? 'Evento de 1 día'
-                : 'Evento de $days días · el QR se puede registrar cada día',
+                ? 'Evento de 1 día · ${store.total} registradas'
+                : 'Evento de $days días · ${store.total} registradas',
             style: const TextStyle(color: CciColors.muted, height: 1.35),
           ),
           if (selected.startsAt != null) ...[
@@ -68,7 +69,7 @@ class EventDetailPage extends StatelessWidget {
           ],
           const SizedBox(height: 22),
           Text(
-            'Totales',
+            'Ingreso',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -83,32 +84,19 @@ class EventDetailPage extends StatelessWidget {
             childAspectRatio: 1.65,
             children: [
               StatCard(
-                label: 'Inscritos',
-                value: '${store.total}',
-                color: CciColors.white,
-              ),
-              StatCard(
-                label: days == 1 ? 'Ingresaron' : 'Algún día',
+                label: 'Ingresaron',
                 value: '${store.checkedInCount}',
                 color: CciColors.ok,
               ),
               StatCard(
-                label: 'Pendientes',
+                label: 'Sin ingreso',
                 value: '${store.pendingCount}',
                 color: CciColors.warn,
               ),
-              StatCard(label: 'Días', value: '$days', color: CciColors.orange),
             ],
           ),
           if (days > 1) ...[
-            const SizedBox(height: 22),
-            Text(
-              'Por día',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             for (var day = 1; day <= days; day++) ...[
               _DayStatRow(
                 day: day,
@@ -119,7 +107,64 @@ class EventDetailPage extends StatelessWidget {
               if (day < days) const SizedBox(height: 10),
             ],
           ],
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
+          Text(
+            'Pases / correo',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            cash > 0
+                ? 'Efectivo ($cash) siempre aparece en Por enviar.'
+                : 'Enviados = correo automático listo.',
+            style: const TextStyle(color: CciColors.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.65,
+            children: [
+              StatCard(
+                label: 'Enviados',
+                value: '${store.emailSentCount}',
+                color: CciColors.ok,
+              ),
+              StatCard(
+                label: 'Por enviar',
+                value: '${store.emailPendingCount}',
+                color: CciColors.warn,
+              ),
+            ],
+          ),
+          const SizedBox(height: 28),
+          Text(
+            'Acciones',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          CciButton(
+            label: 'Importar lista',
+            icon: Icons.upload_file,
+            onPressed: () => cciPush<void>(context, const ImportPage()),
+          ),
+          const SizedBox(height: 10),
+          CciButton(
+            label: 'Personas',
+            icon: Icons.people_outline,
+            onPressed: () {
+              Navigator.of(context).pop();
+              onOpenPeople();
+            },
+          ),
+          const SizedBox(height: 10),
           CciButton(
             label: 'Escanear ingreso',
             icon: Icons.qr_code_scanner,
@@ -130,27 +175,10 @@ class EventDetailPage extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           CciButton(
-            label: 'Registrar persona',
+            label: 'Registrar una persona',
             icon: Icons.person_add_alt_1,
             primary: false,
             onPressed: () => cciPush<void>(context, const RegisterPage()),
-          ),
-          const SizedBox(height: 10),
-          CciButton(
-            label: 'Ver personas',
-            icon: Icons.people_outline,
-            primary: false,
-            onPressed: () {
-              Navigator.of(context).pop();
-              onOpenPeople();
-            },
-          ),
-          const SizedBox(height: 10),
-          CciButton(
-            label: 'Importar lista',
-            icon: Icons.upload_file,
-            primary: false,
-            onPressed: () => cciPush<void>(context, const ImportPage()),
           ),
         ],
       ),
@@ -194,7 +222,7 @@ class _DayStatRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$entered ingresaron · $pending pendientes',
+                  '$entered ingresaron · $pending sin ingreso',
                   style: const TextStyle(color: CciColors.muted, fontSize: 13),
                 ),
               ],

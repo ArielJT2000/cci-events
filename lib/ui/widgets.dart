@@ -108,15 +108,19 @@ class StatCard extends StatelessWidget {
 }
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.checkedIn});
+  const StatusChip({super.key, required this.checkedIn, this.compact = false});
 
   final bool checkedIn;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final color = checkedIn ? CciColors.ok : CciColors.warn;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 3 : 5,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
@@ -125,8 +129,9 @@ class StatusChip extends StatelessWidget {
         checkedIn ? 'Ingresó' : 'Sin ingreso',
         style: TextStyle(
           color: color,
-          fontSize: 12,
+          fontSize: compact ? 11 : 12,
           fontWeight: FontWeight.w700,
+          height: 1.1,
         ),
       ),
     );
@@ -134,15 +139,19 @@ class StatusChip extends StatelessWidget {
 }
 
 class EmailStatusChip extends StatelessWidget {
-  const EmailStatusChip({super.key, required this.sent});
+  const EmailStatusChip({super.key, required this.sent, this.compact = false});
 
   final bool sent;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final color = sent ? CciColors.ok : CciColors.warn;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 3 : 5,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
@@ -151,8 +160,9 @@ class EmailStatusChip extends StatelessWidget {
         sent ? 'Enviado' : 'Por enviar',
         style: TextStyle(
           color: color,
-          fontSize: 12,
+          fontSize: compact ? 11 : 12,
           fontWeight: FontWeight.w700,
+          height: 1.1,
         ),
       ),
     );

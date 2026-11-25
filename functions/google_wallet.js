@@ -119,7 +119,7 @@ async function buildGoogleWalletSaveUrl({
     barcode: {
       type: "QR_CODE",
       value: qr,
-      alternateText: formatTokenLabel(safeToken),
+      alternateText: "Activo",
     },
     ticketHolderName: holder,
     ticketNumber: safeToken,
@@ -219,8 +219,141 @@ function formatStartsAt(raw, durationDays) {
   return base;
 }
 
+function objectIdForToken(token) {
+  const safeToken = String(token || "").replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeToken) return null;
+  return `${ISSUER_ID}.${safeToken}`;
+}
+
+async function getWalletClient(serviceAccountJson) {
+  const credentials = parseServiceAccount(serviceAccountJson);
+  if (!credentials) return null;
+  const auth = new GoogleAuth({
+    credentials,
+    scopes: [WALLET_SCOPE],
+  });
+  const client = await auth.getClient();
+  return {client, credentials};
+}
+
+/**
+ * Tras check-in: 1 día o último día → COMPLETED; multi-día → No activo.
+ */
+async function updateWalletAfterCheckIn({
+  serviceAccountJson,
+  token,
+  durationDays = 1,
+  day = 1,
+}) {
+  const objectId = objectIdForToken(token);
+  if (!objectId) return {ok: false, reason: "bad_token"};
+
+  const auth = await getWalletClient(serviceAccountJson);
+  if (!auth) return {ok: false, reason: "no_sa"};
+
+  const days = Math.max(1, Number(durationDays) || 1);
+  const dayNumber = Math.max(1, Number(day) || 1);
+  const complete = days <= 1 || dayNumber >= days;
+
+  const current = await auth.client.request({
+    url: `${OBJECT_URL}/${objectId}`,
+    method: "GET",
+    validateStatus: () => true,
+  });
+  if (current.status !== 200) {
+    return {ok: false, status: current.status, reason: "not_found"};
+  }
+
+  const barcode = {
+    ...(current.data.barcode || {}),
+    type: "QR_CODE",
+    alternateText: "No activo",
+  };
+  const patch = {
+    barcode,
+    state: complete ? "COMPLETED" : "ACTIVE",
+  };
+
+  const res = await auth.client.request({
+    url: `${OBJECT_URL}/${objectId}`,
+    method: "PATCH",
+    data: patch,
+    validateStatus: () => true,
+  });
+  if (res.status >= 300) {
+    logger.warn("Google Wallet check-in PATCH failed", {
+      status: res.status,
+      message: res.data?.error?.message,
+      objectId,
+    });
+    return {ok: false, status: res.status};
+  }
+  return {ok: true, state: patch.state, alternateText: "No activo"};
+}
+
+async function patchBarcodeState(auth, objectId, {state, alternateText}) {
+  const current = await auth.client.request({
+    url: `${OBJECT_URL}/${objectId}`,
+    method: "GET",
+    validateStatus: () => true,
+  });
+  if (current.status !== 200) {
+    return {ok: false, status: current.status, reason: "not_found"};
+  }
+  const barcode = {
+    ...(current.data.barcode || {}),
+    type: "QR_CODE",
+    alternateText,
+  };
+  const res = await auth.client.request({
+    url: `${OBJECT_URL}/${objectId}`,
+    method: "PATCH",
+    data: {state, barcode},
+    validateStatus: () => true,
+  });
+  if (res.status >= 300) {
+    return {ok: false, status: res.status};
+  }
+  return {ok: true};
+}
+
+/** Reactiva pases multi-día a las 6am (Activo). */
+async function reactivateWalletPass({serviceAccountJson, token}) {
+  const objectId = objectIdForToken(token);
+  if (!objectId) return {ok: false, reason: "bad_token"};
+  const auth = await getWalletClient(serviceAccountJson);
+  if (!auth) return {ok: false, reason: "no_sa"};
+  const result = await patchBarcodeState(auth, objectId, {
+    state: "ACTIVE",
+    alternateText: "Activo",
+  });
+  if (!result.ok) {
+    logger.warn("Google Wallet reactivate failed", {objectId, ...result});
+  }
+  return result;
+}
+
+/** Expira / completa el pase cuando el evento terminó. */
+async function expireWalletPass({serviceAccountJson, token}) {
+  const objectId = objectIdForToken(token);
+  if (!objectId) return {ok: false, reason: "bad_token"};
+  const auth = await getWalletClient(serviceAccountJson);
+  if (!auth) return {ok: false, reason: "no_sa"};
+  const result = await patchBarcodeState(auth, objectId, {
+    state: "EXPIRED",
+    alternateText: "No activo",
+  });
+  if (!result.ok) {
+    logger.warn("Google Wallet expire failed", {objectId, ...result});
+  }
+  return result;
+}
+
 module.exports = {
   buildGoogleWalletSaveUrl,
+  updateWalletAfterCheckIn,
+  reactivateWalletPass,
+  expireWalletPass,
   ISSUER_ID,
   CLASS_ID,
 };

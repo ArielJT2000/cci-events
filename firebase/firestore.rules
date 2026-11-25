@@ -53,5 +53,10 @@ service cloud.firestore {
 
       allow delete: if signedIn();
     }
+
+    // Solo Admin SDK (Cloud Functions). Sin acceso cliente.
+    match /pass_files/{token} {
+      allow read, write: if false;
+    }
   }
 }

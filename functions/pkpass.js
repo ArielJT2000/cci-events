@@ -61,8 +61,8 @@ async function buildPkPassBuffer({
       serialNumber: token,
       description: `Pase · ${eventName}`,
       organizationName: "CCI Eventos",
-      // El logo blanco va en logo.png; sin texto "vibe"/marca al lado.
-      logoText: "",
+      // logo.png lleva la marca; un espacio evita el texto al lado del logo.
+      logoText: " ",
       passTypeIdentifier: passTypeId,
       teamIdentifier: teamId,
       foregroundColor: "rgb(255, 255, 255)",
@@ -72,12 +72,20 @@ async function buildPkPassBuffer({
   );
 
   pass.type = "eventTicket";
+  // Código manual solo en header; debajo del QR: Activo / No activo.
   pass.setBarcodes({
     message: qrPayload,
     format: "PKBarcodeFormatQR",
     messageEncoding: "iso-8859-1",
     altText: "Activo",
   });
+
+  const expires = computePassExpiration(startsAt, durationDays);
+  if (expires && typeof pass.setExpirationDate === "function") {
+    pass.setExpirationDate(expires);
+  } else if (expires) {
+    pass.expirationDate = expires.toISOString();
+  }
 
   const clear = (fields) => {
     while (fields.length) fields.pop();
@@ -89,23 +97,23 @@ async function buildPkPassBuffer({
   clear(pass.backFields);
 
   pass.headerFields.push({
-    key: "event",
-    label: "EVENTO",
-    value: String(eventName || "CCI Eventos").slice(0, 28),
+    key: "code",
+    label: "CÓDIGO",
+    value: label,
   });
 
   pass.primaryFields.push({
     key: "guest",
-    label: "NOMBRE DEL CLIENTE",
+    label: "NOMBRE",
     value: String(name || "Participante").slice(0, 50),
   });
 
-  // Sin butaca / fila / asiento.
-  pass.auxiliaryFields.push({
-    key: "location",
-    label: "UBICACIÓN",
-    value: venue,
+  pass.secondaryFields.push({
+    key: "event",
+    label: "EVENTO",
+    value: String(eventName || "CCI Eventos").slice(0, 36),
   });
+
   pass.auxiliaryFields.push({
     key: "date",
     label: "FECHA",
@@ -113,10 +121,15 @@ async function buildPkPassBuffer({
   });
   pass.auxiliaryFields.push({
     key: "start",
-    label: "INICIO",
+    label: "HORA",
     value: timeLabel,
   });
 
+  pass.backFields.push({
+    key: "codeBack",
+    label: "Código de ingreso",
+    value: label,
+  });
   pass.backFields.push({
     key: "instructions",
     label: "Instrucciones",
@@ -129,6 +142,23 @@ async function buildPkPassBuffer({
   });
 
   return pass.getAsBuffer();
+}
+
+/**
+ * Expira a las 6:00 America/Tegucigalpa del día siguiente al último día del evento.
+ * @return {Date|null}
+ */
+function computePassExpiration(startsAt, durationDays) {
+  const days = Math.max(1, Number(durationDays) || 1);
+  const start = startsAt ? new Date(startsAt) : null;
+  if (!start || Number.isNaN(start.getTime())) {
+    return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  }
+  // Honduras = UTC-6 sin DST: 06:00 local = 12:00 UTC.
+  const y = start.getUTCFullYear();
+  const m = start.getUTCMonth();
+  const d = start.getUTCDate();
+  return new Date(Date.UTC(y, m, d + days, 12, 0, 0));
 }
 
 function formatEventWhen(raw) {

@@ -19,12 +19,12 @@ class CciEvent {
 
   int get days => durationDays.clamp(1, 30);
 
-  /// En eventos de varios días el check-in abre a las 5:00 a.m. (hora local).
-  static const int multiDayCheckInOpenHour = 5;
+  /// En eventos de varios días el check-in abre a las 6:00 a.m. (hora local).
+  static const int multiDayCheckInOpenHour = 6;
 
   bool get isMultiDay => days > 1;
 
-  /// Eventos de 1 día: siempre abierto. Multi-día: desde las 5:00 a.m. local.
+  /// Eventos de 1 día: siempre abierto. Multi-día: desde las 6:00 a.m. local.
   bool isCheckInOpen({DateTime? now}) {
     if (!isMultiDay) return true;
     final local = (now ?? DateTime.now()).toLocal();
@@ -45,7 +45,7 @@ class CciEvent {
   }
 
   /// Día del evento según la fecha de hoy y [startsAt] (1-based).
-  /// En multi-día, el cambio de día es a las 5:00 a.m. local (no a medianoche).
+  /// En multi-día, el cambio de día es a las 6:00 a.m. local (no a medianoche).
   int suggestedDay({DateTime? now}) {
     final start = startsAt;
     if (start == null) return 1;

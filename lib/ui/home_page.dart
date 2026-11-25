@@ -6,7 +6,6 @@ import 'cci_nav.dart';
 import 'create_event_page.dart';
 import 'event_detail_page.dart';
 import 'import_page.dart';
-import 'register_page.dart';
 import 'scope.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
@@ -487,13 +486,26 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ),
         const SizedBox(height: 12),
         GridView.count(
-          crossAxisCount: 2,
+          crossAxisCount: 1,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: contentWidth > 420 ? 1.15 : 1,
+          childAspectRatio: contentWidth > 420 ? 4.2 : 3.4,
           children: [
+            _ExploreTile(
+              icon: Icons.upload_file_outlined,
+              title: 'Importar',
+              subtitle: 'CSV o Excel · actualiza Personas',
+              onTap: () => _requireEvent(() {
+                cciPush<void>(context, const ImportPage());
+              }),
+            ),
+            _ExploreTile(
+              icon: Icons.people_outline,
+              title: 'Personas',
+              subtitle: 'Ingreso y pases por enviar / enviados',
+              onTap: () => _requireEvent(widget.onOpenPeople),
+            ),
             _ExploreTile(
               icon: Icons.qr_code_scanner,
               title: 'Escanear',
@@ -501,34 +513,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 final selected = AttendeesScope.of(context).selectedEvent;
                 if (selected != null && selected.isMultiDay) {
                   return selected.isCheckInOpen()
-                      ? 'Abierto desde 5:00 a.m.'
-                      : 'Abre a las 5:00 a.m.';
+                      ? 'Ingreso abierto desde 6:00 a.m.'
+                      : 'Ingreso abre a las 6:00 a.m.';
                 }
-                return 'Check-in por día';
+                return 'Check-in en la entrada';
               }(),
               onTap: () => _requireEvent(widget.onOpenScan),
-            ),
-            _ExploreTile(
-              icon: Icons.person_add_alt_1_outlined,
-              title: 'Registrar',
-              subtitle: 'Crear pase QR',
-              onTap: () => _requireEvent(() {
-                cciPush<void>(context, const RegisterPage());
-              }),
-            ),
-            _ExploreTile(
-              icon: Icons.people_outline,
-              title: 'Personas',
-              subtitle: 'Lista del evento',
-              onTap: () => _requireEvent(widget.onOpenPeople),
-            ),
-            _ExploreTile(
-              icon: Icons.upload_file_outlined,
-              title: 'Importar',
-              subtitle: 'CSV nombre y celular',
-              onTap: () => _requireEvent(() {
-                cciPush<void>(context, const ImportPage());
-              }),
             ),
           ],
         ),
@@ -633,7 +623,7 @@ class _EventsExpandableMenu extends StatelessWidget {
                 _EventsMenuItem(
                   icon: Icons.login_outlined,
                   title: 'Entrar a un evento',
-                  subtitle: 'Totales, personas, escanear y registrar',
+                  subtitle: 'Ingreso, pases y acciones del evento',
                   onTap: onEnterEvent,
                 ),
                 _EventsMenuItem(
@@ -758,42 +748,50 @@ class _ExploreTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: CciColors.line.withValues(alpha: 0.7)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Icon(icon, color: CciColors.white, size: 28),
-              const Spacer(),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: kFontFamily,
-                  color: CciColors.white,
-                  fontSize: screenWidth < 360 ? 17 : 19,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.4,
-                  height: 1.15,
+              Icon(icon, color: CciColors.orange, size: 28),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: kFontFamily,
+                        color: CciColors.white,
+                        fontSize: screenWidth < 360 ? 17 : 19,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.4,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: kFontFamily,
+                        color: CciColors.muted,
+                        fontSize: screenWidth < 360 ? 12 : 13,
+                        fontWeight: FontWeight.w400,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: kFontFamily,
-                  color: CciColors.muted,
-                  fontSize: screenWidth < 360 ? 12 : 13,
-                  fontWeight: FontWeight.w400,
-                  height: 1.3,
-                ),
-              ),
+              const Icon(Icons.chevron_right, color: CciColors.muted),
             ],
           ),
         ),

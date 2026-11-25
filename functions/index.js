@@ -1,6 +1,8 @@
-const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {onCall, onRequest, HttpsError} = require("firebase-functions/v2/https");
+const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {defineSecret} = require("firebase-functions/params");
 const {getStorage} = require("firebase-admin/storage");
+const {getFirestore, FieldValue} = require("firebase-admin/firestore");
 const {initializeApp} = require("firebase-admin/app");
 const logger = require("firebase-functions/logger");
 const {buildPassEmailHtml, tokenLabel, formatStartsAtLabel} = require(
@@ -8,7 +10,13 @@ const {buildPassEmailHtml, tokenLabel, formatStartsAtLabel} = require(
 );
 const {buildEventIcs} = require("./ics");
 const {buildPkPassBuffer, readSecretPem} = require("./pkpass");
-const {buildGoogleWalletSaveUrl} = require("./google_wallet");
+const {
+  buildGoogleWalletSaveUrl,
+  updateWalletAfterCheckIn,
+  reactivateWalletPass,
+  expireWalletPass,
+} = require("./google_wallet");
+const {saveWithDownloadUrl} = require("./storage_urls");
 
 initializeApp();
 
@@ -203,22 +211,15 @@ exports.sendPassEmail = onCall(
       if (pkpassBuffer) {
         pkpassBase64 = pkpassBuffer.toString("base64");
         pkpassAttached = true;
+        pkpassUrl = `https://cci-event.web.app/p/${encodeURIComponent(token)}.pkpass`;
         try {
           const fileName = `pase-${token}.pkpass`;
           const bucket = getStorage().bucket();
           const file = bucket.file(`passes/${fileName}`);
-          await file.save(pkpassBuffer, {
+          await saveWithDownloadUrl(file, pkpassBuffer, {
             contentType: "application/vnd.apple.pkpass",
-            metadata: {
-              cacheControl: "private, max-age=3600",
-              contentDisposition: `attachment; filename="${fileName}"`,
-            },
+            fileName,
           });
-          const [signedUrl] = await file.getSignedUrl({
-            action: "read",
-            expires: Date.now() + 7 * 24 * 60 * 60 * 1000,
-          });
-          pkpassUrl = signedUrl;
         } catch (storageError) {
           logger.warn("pkpass Storage upload skipped", storageError);
         }
@@ -251,6 +252,27 @@ exports.sendPassEmail = onCall(
       logger.error("Google Wallet save URL failed", error);
     }
 
+    const smartWalletUrl = `https://cci-event.web.app/w/${encodeURIComponent(token)}`;
+    try {
+      const passDoc = {
+        fileName: `pase-${token}.pkpass`,
+        contentType: "application/vnd.apple.pkpass",
+        pkpassUrl: pkpassUrl || null,
+        googleWalletUrl: googleWalletUrl || null,
+        createdAt: FieldValue.serverTimestamp(),
+        expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      };
+      if (pkpassBase64) passDoc.base64 = pkpassBase64;
+      if (pkpassBase64 || googleWalletUrl) {
+        await getFirestore().collection("pass_files").doc(token).set(passDoc, {
+          merge: true,
+        });
+      }
+    } catch (fsError) {
+      logger.warn("pass_files write failed", fsError);
+      if (!pkpassBase64) pkpassUrl = null;
+    }
+
     const icsBuffer = buildEventIcs({
       eventName,
       location,
@@ -266,18 +288,10 @@ exports.sendPassEmail = onCall(
       const icsName = `evento-${token}.ics`;
       const bucket = getStorage().bucket();
       const file = bucket.file(`passes/${icsName}`);
-      await file.save(icsBuffer, {
+      calendarUrl = await saveWithDownloadUrl(file, icsBuffer, {
         contentType: "text/calendar; charset=utf-8",
-        metadata: {
-          cacheControl: "private, max-age=3600",
-          contentDisposition: `attachment; filename="event.ics"`,
-        },
+        fileName: "event.ics",
       });
-      const [signedUrl] = await file.getSignedUrl({
-        action: "read",
-        expires: Date.now() + 30 * 24 * 60 * 60 * 1000,
-      });
-      calendarUrl = signedUrl;
     } catch (storageError) {
       logger.warn("ICS Storage upload skipped", storageError);
     }
@@ -289,6 +303,7 @@ exports.sendPassEmail = onCall(
       pdfUrl: pdfUrl.startsWith("https://") ? pdfUrl : null,
       pkpassUrl,
       googleWalletUrl,
+      smartWalletUrl,
       calendarUrl,
       tokenLabel: tokenLabel(token),
       startsAtLabel: formatStartsAtLabel(startsAt),
@@ -359,5 +374,241 @@ exports.sendPassEmail = onCall(
       pkpassUrl,
       googleWalletUrl: googleWalletUrl ? true : false,
     };
+  },
+);
+
+/**
+ * Detecta iOS/Android por User-Agent y redirige al Wallet correcto.
+ * Ruta Hosting: /w/{TOKEN}
+ */
+exports.openWallet = onRequest(
+  {
+    region: "us-central1",
+    cors: true,
+    timeoutSeconds: 30,
+  },
+  async (req, res) => {
+    try {
+      let token = String(req.query.t || "").trim().toUpperCase();
+      if (!token) {
+        const match = String(req.path || "").match(/\/w\/([A-Z0-9_-]+)/i);
+        token = match ? match[1].toUpperCase() : "";
+      }
+      token = token.replace(/\.PKPASS$/i, "");
+      if (!token || token.length < 8) {
+        res.status(400).send("Token inválido");
+        return;
+      }
+
+      const doc = await getFirestore().collection("pass_files").doc(token).get();
+      const data = doc.exists ? doc.data() || {} : {};
+      const pkpass =
+        data.pkpassUrl ||
+        `https://cci-event.web.app/p/${encodeURIComponent(token)}.pkpass`;
+      const google = data.googleWalletUrl || null;
+
+      const ua = String(req.get("user-agent") || "").toLowerCase();
+      const isIOS =
+        /iphone|ipad|ipod/.test(ua) ||
+        (ua.includes("macintosh") && ua.includes("mobile"));
+      const isAndroid = ua.includes("android");
+
+      if (isIOS && (data.base64 || data.pkpassUrl)) {
+        res.redirect(302, pkpass);
+        return;
+      }
+      if (isAndroid && google) {
+        res.redirect(302, google);
+        return;
+      }
+
+      // Desktop u OS desconocido: elegir manualmente.
+      const appleBtn = data.base64 || data.pkpassUrl
+        ? `<p><a href="${pkpass}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;border-radius:999px;text-decoration:none;font-weight:700;">Apple Wallet (iPhone)</a></p>`
+        : "";
+      const googleBtn = google
+        ? `<p><a href="${google}" style="display:inline-block;padding:12px 20px;background:#1a73e8;color:#fff;border-radius:999px;text-decoration:none;font-weight:700;">Google Wallet (Android)</a></p>`
+        : "";
+      res
+        .status(200)
+        .type("html")
+        .send(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Agregar a Wallet</title></head>
+<body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;background:#111;color:#fff;text-align:center;padding:48px 20px;">
+  <h1 style="font-size:22px;">Agregar pase a Wallet</h1>
+  <p style="color:#aaa;">Elige tu dispositivo</p>
+  ${appleBtn}
+  ${googleBtn}
+</body></html>`);
+    } catch (error) {
+      logger.error("openWallet failed", error);
+      res.status(500).send("Error");
+    }
+  },
+);
+
+/**
+ * Descarga .pkpass para el botón "Agregar a Apple Wallet" del correo.
+ * Ruta Hosting: /p/{TOKEN}.pkpass
+ */
+exports.downloadPkPass = onRequest(
+  {
+    region: "us-central1",
+    cors: true,
+    timeoutSeconds: 30,
+    memory: "256MiB",
+  },
+  async (req, res) => {
+    try {
+      let token = String(req.query.t || "").trim().toUpperCase();
+      if (!token) {
+        const match = String(req.path || "").match(
+          /\/p\/([A-Z0-9_-]+?)(?:\.pkpass)?$/i,
+        );
+        token = match ? match[1].toUpperCase().replace(/\.PKPASS$/i, "") : "";
+      }
+      token = token.replace(/\.PKPASS$/i, "");
+      if (!token || token.length < 8) {
+        res.status(400).send("Token inválido");
+        return;
+      }
+
+      const doc = await getFirestore().collection("pass_files").doc(token).get();
+      if (!doc.exists) {
+        res.status(404).send("Pase no encontrado");
+        return;
+      }
+      const data = doc.data() || {};
+      if (data.expiresAt && Number(data.expiresAt) < Date.now()) {
+        res.status(410).send("Pase expirado");
+        return;
+      }
+      const buf = Buffer.from(String(data.base64 || ""), "base64");
+      if (!buf.length) {
+        res.status(404).send("Pase vacío");
+        return;
+      }
+
+      res.setHeader("Content-Type", "application/vnd.apple.pkpass");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="pase-${token}.pkpass"`,
+      );
+      res.setHeader("Cache-Control", "private, max-age=300");
+      res.status(200).send(buf);
+    } catch (error) {
+      logger.error("downloadPkPass failed", error);
+      res.status(500).send("Error");
+    }
+  },
+);
+
+/**
+ * Tras un check-in exitoso: actualiza Google Wallet (No activo / COMPLETED).
+ * Apple no se actualiza en remoto en esta versión.
+ */
+exports.syncWalletAfterCheckIn = onCall(
+  {
+    region: "us-central1",
+    secrets: [googleWalletSaJson],
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    requireStaffAuth(request);
+    const token = String(request.data?.token || "").trim().toUpperCase();
+    const durationDays = Number(request.data?.durationDays || 1);
+    const day = Number(request.data?.day || 1);
+    if (!token || token.length < 8) {
+      throw new HttpsError("invalid-argument", "Token inválido.");
+    }
+    try {
+      const result = await updateWalletAfterCheckIn({
+        serviceAccountJson: googleWalletSaJson.value(),
+        token,
+        durationDays,
+        day,
+      });
+      return {ok: !!result.ok, ...result};
+    } catch (error) {
+      logger.error("syncWalletAfterCheckIn failed", error);
+      return {ok: false, reason: "error"};
+    }
+  },
+);
+
+/**
+ * Diario 6:00 America/Tegucigalpa:
+ * - Reactiva pases multi-día (Activo) si el evento sigue vigente.
+ * - Expira pases de eventos ya terminados.
+ */
+exports.walletDailyMaintenance = onSchedule(
+  {
+    schedule: "0 6 * * *",
+    timeZone: "America/Tegucigalpa",
+    region: "us-central1",
+    secrets: [googleWalletSaJson],
+    timeoutSeconds: 300,
+    memory: "512MiB",
+  },
+  async () => {
+    const sa = googleWalletSaJson.value();
+    const db = getFirestore();
+    const now = new Date();
+    // 6am local HN = 12:00 UTC same calendar day for offset -6.
+    const eventsSnap = await db.collection("events").get();
+    let reactivated = 0;
+    let expired = 0;
+
+    for (const eventDoc of eventsSnap.docs) {
+      const event = eventDoc.data() || {};
+      const durationDays = Math.max(1, Number(event.durationDays || 1));
+      const startsAt = event.startsAt?.toDate
+        ? event.startsAt.toDate()
+        : event.startsAt
+          ? new Date(event.startsAt)
+          : null;
+      if (!startsAt || Number.isNaN(startsAt.getTime())) continue;
+
+      const endUtc = new Date(
+        Date.UTC(
+          startsAt.getUTCFullYear(),
+          startsAt.getUTCMonth(),
+          startsAt.getUTCDate() + durationDays,
+          12,
+          0,
+          0,
+        ),
+      );
+      const eventEnded = now >= endUtc;
+      const attendeesSnap = await db
+        .collection("attendees")
+        .where("eventId", "==", eventDoc.id)
+        .get();
+
+      for (const attDoc of attendeesSnap.docs) {
+        const att = attDoc.data() || {};
+        const token = String(att.token || "").trim().toUpperCase();
+        if (!token) continue;
+
+        if (eventEnded) {
+          const r = await expireWalletPass({
+            serviceAccountJson: sa,
+            token,
+          });
+          if (r.ok) expired += 1;
+          continue;
+        }
+
+        if (durationDays <= 1) continue;
+
+        // Multi-día vigente: reactivar a Activo al abrir el día (6am).
+        const r = await reactivateWalletPass({
+          serviceAccountJson: sa,
+          token,
+        });
+        if (r.ok) reactivated += 1;
+      }
+    }
+
+    logger.info("walletDailyMaintenance done", {reactivated, expired});
   },
 );

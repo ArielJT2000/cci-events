@@ -138,6 +138,78 @@ void main() {
     expect(result.status, CheckInStatus.unknown);
   });
 
+  test('con presencia el QR alterna dentro ↔ fuera', () async {
+    final store = AttendeeStore.memory();
+    await store.createEvent(
+      name: 'Con toggle',
+      presenceToggleEnabled: true,
+    );
+    final saved = await store.register(
+      name: 'Ana López',
+      phone: '5512345678',
+      email: 'ana@correo.com',
+    );
+    final token = saved.attendee!.qrPayload;
+
+    expect((await store.checkIn(token, day: 1)).status, CheckInStatus.admitted);
+    expect(store.insideCountForDay(1), 1);
+
+    expect((await store.checkIn(token, day: 1)).status, CheckInStatus.exited);
+    expect(store.outsideCountForDay(1), 1);
+    expect(store.insideCountForDay(1), 0);
+
+    expect((await store.checkIn(token, day: 1)).status, CheckInStatus.reEntered);
+    expect(store.insideCountForDay(1), 1);
+  });
+
+  test('salida grupal marca fuera y pide aprobación fuera de ventana', () async {
+    final store = AttendeeStore.memory();
+    await store.createEvent(
+      name: 'Traslado',
+      presenceToggleEnabled: true,
+    );
+    final saved = await store.register(
+      name: 'Ana López',
+      phone: '5512345678',
+      email: 'ana@correo.com',
+    );
+    final token = saved.attendee!.qrPayload;
+    await store.checkIn(token, day: 1);
+
+    final count = await store.startGroupOuting(
+      day: 1,
+      returnWindow: const Duration(hours: 2),
+    );
+    expect(count, 1);
+    expect(store.outsideCountForDay(1), 1);
+    expect(store.selectedEvent!.hasActiveGroupOuting, isTrue);
+
+    // Dentro de ventana + salió en el bulk → reingreso libre.
+    expect((await store.checkIn(token, day: 1)).status, CheckInStatus.reEntered);
+
+    await store.checkIn(token, day: 1); // sale individual
+    await store.endGroupOuting();
+    // Sin ventana activa (null) → toggle libre.
+    expect((await store.checkIn(token, day: 1)).status, CheckInStatus.reEntered);
+
+    // Simula ventana vencida: fuerza endsAt en el pasado.
+    final event = store.selectedEvent!;
+    await store.updateEvent(
+      event.copyWith(
+        groupOutingEndsAt: DateTime.now().subtract(const Duration(minutes: 1)),
+      ),
+    );
+    await store.checkIn(token, day: 1); // outside
+    expect(
+      (await store.checkIn(token, day: 1)).status,
+      CheckInStatus.needsApproval,
+    );
+    expect(
+      (await store.checkIn(token, day: 1, approveReentry: true)).status,
+      CheckInStatus.reEntered,
+    );
+  });
+
   test('lee un csv con encabezado y omite filas inválidas', () {
     const csv = '''
 nombre,celular,correo

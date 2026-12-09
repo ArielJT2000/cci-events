@@ -368,6 +368,7 @@ class AttendeeStore extends ChangeNotifier {
     required String name,
     DateTime? startsAt,
     int durationDays = 1,
+    bool presenceToggleEnabled = false,
   }) async {
     final cleaned = cleanName(name);
     if (cleaned.length < 2) {
@@ -379,6 +380,7 @@ class AttendeeStore extends ChangeNotifier {
       createdAt: DateTime.now(),
       startsAt: startsAt,
       durationDays: durationDays.clamp(1, 30),
+      presenceToggleEnabled: presenceToggleEnabled,
     );
 
     if (_useCloud) {
@@ -410,6 +412,111 @@ class AttendeeStore extends ChangeNotifier {
     _selectedEventId = eventId;
     notifyListeners();
     await _persistLocal();
+  }
+
+  Future<String?> updateEvent(CciEvent event) async {
+    final index = _events.indexWhere((item) => item.id == event.id);
+    if (index < 0) return 'Evento no encontrado.';
+
+    if (_useCloud) {
+      try {
+        final data = event.toFirestore();
+        if (event.groupOutingEndsAt == null) {
+          data['groupOutingEndsAt'] = FieldValue.delete();
+        }
+        await _eventsCol.doc(event.id).update(data);
+      } catch (error) {
+        debugPrint('Firestore update event error: $error');
+        return 'No se pudo guardar el evento.';
+      }
+    }
+
+    final next = [..._events];
+    next[index] = event;
+    _events = next;
+    notifyListeners();
+    await _persistLocal();
+    return null;
+  }
+
+  /// Marca outside a todos los que están inside hoy; abre ventana de regreso.
+  Future<int> startGroupOuting({
+    required int day,
+    Duration returnWindow = const Duration(hours: 2),
+  }) async {
+    final event = selectedEvent;
+    if (event == null || !event.presenceToggleEnabled) return 0;
+    final endsAt = DateTime.now().add(returnWindow);
+    final updatedEvent = event.copyWith(groupOutingEndsAt: endsAt);
+    await updateEvent(updatedEvent);
+
+    final who = _staffName.trim().isEmpty ? 'Acceso' : _staffName.trim();
+    var count = 0;
+    final next = <Attendee>[];
+    for (final attendee in _attendees) {
+      if (attendee.eventId != event.id) {
+        next.add(attendee);
+        continue;
+      }
+      final entry = attendee.checkInForDay(day);
+      if (entry == null || !entry.isInside) {
+        next.add(attendee);
+        continue;
+      }
+      final updated = attendee.withDayPresence(
+        day: day,
+        presence: 'outside',
+        by: who,
+        leftInGroupOuting: true,
+      );
+      next.add(updated);
+      count++;
+      if (_useCloud) {
+        try {
+          await _attendeesCol.doc(updated.id).update({
+            'checkIns.$day': updated.checkInForDay(day)!.toFirestore(),
+          });
+        } catch (error) {
+          debugPrint('Firestore group outing error: $error');
+        }
+      }
+    }
+    _attendees = next;
+    notifyListeners();
+    await _persistLocal();
+    return count;
+  }
+
+  Future<void> endGroupOuting() async {
+    final event = selectedEvent;
+    if (event == null) return;
+    await updateEvent(event.copyWith(clearGroupOutingEndsAt: true));
+  }
+
+  int insideCountForDay(int day) {
+    final eventId = _selectedEventId;
+    if (eventId == null) return 0;
+    return _attendees
+        .where(
+          (a) =>
+              a.eventId == eventId &&
+              a.checkedInOnDay(day) &&
+              a.isInsideOnDay(day),
+        )
+        .length;
+  }
+
+  int outsideCountForDay(int day) {
+    final eventId = _selectedEventId;
+    if (eventId == null) return 0;
+    return _attendees
+        .where(
+          (a) =>
+              a.eventId == eventId &&
+              a.checkedInOnDay(day) &&
+              !a.isInsideOnDay(day),
+        )
+        .length;
   }
 
   /// Borra el evento y todas sus personas (local + Firestore).
@@ -744,7 +851,11 @@ class AttendeeStore extends ChangeNotifier {
     await _persistLocal();
   }
 
-  Future<CheckInResult> checkIn(String rawCode, {int? day}) async {
+  Future<CheckInResult> checkIn(
+    String rawCode, {
+    int? day,
+    bool approveReentry = false,
+  }) async {
     final event = selectedEvent;
     final eventId = _selectedEventId;
     // Multi-día: no registrar ingresos antes de las 6:00 a.m.
@@ -763,12 +874,16 @@ class AttendeeStore extends ChangeNotifier {
         ? const <Attendee>[]
         : _attendees.where((attendee) => attendee.eventId == eventId).toList();
 
+    final now = DateTime.now();
     final result = applyCheckIn(
       attendees: scoped,
       rawCode: rawCode,
       staffName: _staffName,
-      now: DateTime.now(),
+      now: now,
       day: dayNumber,
+      presenceToggleEnabled: event?.presenceToggleEnabled ?? false,
+      approveReentry: approveReentry,
+      groupOutingEndsAt: event?.groupOutingEndsAt,
     );
 
     // Si no está en el evento activo, busca en todos para dar mejor mensaje.
@@ -777,8 +892,11 @@ class AttendeeStore extends ChangeNotifier {
         attendees: _attendees,
         rawCode: rawCode,
         staffName: _staffName,
-        now: DateTime.now(),
+        now: now,
         day: dayNumber,
+        presenceToggleEnabled: event?.presenceToggleEnabled ?? false,
+        approveReentry: approveReentry,
+        groupOutingEndsAt: event?.groupOutingEndsAt,
       );
       if (global.status != CheckInStatus.unknown) {
         return CheckInResult(
@@ -790,7 +908,12 @@ class AttendeeStore extends ChangeNotifier {
       }
     }
 
-    if (result.status != CheckInStatus.admitted || result.attendee == null) {
+    final mutating =
+        result.status == CheckInStatus.admitted ||
+        result.status == CheckInStatus.exited ||
+        result.status == CheckInStatus.reEntered;
+
+    if (!mutating || result.attendee == null) {
       return CheckInResult(
         status: result.status,
         attendees: _attendees,
@@ -821,16 +944,20 @@ class AttendeeStore extends ChangeNotifier {
         notifyListeners();
         await _persistLocal();
       }
-      // Google Wallet: No activo / COMPLETED (Apple sin push en v1).
-      unawaited(
-        _syncWalletAfterCheckIn(
-          token: updated.token,
-          durationDays: event?.days ?? 1,
-          day: dayNumber,
-        ),
-      );
+      // Wallet sync solo en el primer ingreso del día.
+      if (result.status == CheckInStatus.admitted) {
+        unawaited(
+          _syncWalletAfterCheckIn(
+            token: updated.token,
+            durationDays: event?.days ?? 1,
+            day: dayNumber,
+          ),
+        );
+      }
+      _attendees = nextAll;
+      notifyListeners();
       return CheckInResult(
-        status: CheckInStatus.admitted,
+        status: result.status,
         attendees: nextAll,
         attendee: updated,
         day: dayNumber,
@@ -841,7 +968,7 @@ class AttendeeStore extends ChangeNotifier {
     notifyListeners();
     await _persistLocal();
     return CheckInResult(
-      status: CheckInStatus.admitted,
+      status: result.status,
       attendees: nextAll,
       attendee: updated,
       day: dayNumber,

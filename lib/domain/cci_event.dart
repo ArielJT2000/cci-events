@@ -6,6 +6,8 @@ class CciEvent {
     this.startsAt,
     this.durationDays = 1,
     this.active = true,
+    this.presenceToggleEnabled = false,
+    this.groupOutingEndsAt,
   });
 
   final String id;
@@ -17,12 +19,24 @@ class CciEvent {
   final int durationDays;
   final bool active;
 
+  /// Si true, el QR alterna dentro/fuera tras el primer ingreso del día.
+  final bool presenceToggleEnabled;
+
+  /// Fin de la ventana de regreso tras una salida grupal (hora local/UTC).
+  final DateTime? groupOutingEndsAt;
+
   int get days => durationDays.clamp(1, 30);
 
   /// En eventos de varios días el check-in abre a las 6:00 a.m. (hora local).
   static const int multiDayCheckInOpenHour = 6;
 
   bool get isMultiDay => days > 1;
+
+  bool get hasActiveGroupOuting {
+    final ends = groupOutingEndsAt;
+    if (ends == null) return false;
+    return DateTime.now().isBefore(ends);
+  }
 
   /// Eventos de 1 día: siempre abierto. Multi-día: desde las 6:00 a.m. local.
   bool isCheckInOpen({DateTime? now}) {
@@ -66,6 +80,9 @@ class CciEvent {
     DateTime? startsAt,
     int? durationDays,
     bool? active,
+    bool? presenceToggleEnabled,
+    DateTime? groupOutingEndsAt,
+    bool clearGroupOutingEndsAt = false,
   }) {
     return CciEvent(
       id: id,
@@ -74,6 +91,11 @@ class CciEvent {
       startsAt: startsAt ?? this.startsAt,
       durationDays: durationDays ?? this.durationDays,
       active: active ?? this.active,
+      presenceToggleEnabled:
+          presenceToggleEnabled ?? this.presenceToggleEnabled,
+      groupOutingEndsAt: clearGroupOutingEndsAt
+          ? null
+          : (groupOutingEndsAt ?? this.groupOutingEndsAt),
     );
   }
 
@@ -85,6 +107,8 @@ class CciEvent {
       'startsAt': startsAt?.toUtc().toIso8601String(),
       'durationDays': days,
       'active': active,
+      'presenceToggleEnabled': presenceToggleEnabled,
+      'groupOutingEndsAt': groupOutingEndsAt?.toUtc().toIso8601String(),
     };
   }
 
@@ -95,6 +119,9 @@ class CciEvent {
       'startsAt': startsAt?.toUtc(),
       'durationDays': days,
       'active': active,
+      'presenceToggleEnabled': presenceToggleEnabled,
+      if (groupOutingEndsAt != null)
+        'groupOutingEndsAt': groupOutingEndsAt!.toUtc(),
     };
   }
 
@@ -109,6 +136,7 @@ class CciEvent {
     if (created == null) return null;
     final startsRaw = json['startsAt'];
     final active = json['active'];
+    final outingRaw = json['groupOutingEndsAt'];
     return CciEvent(
       id: id,
       name: name,
@@ -116,6 +144,9 @@ class CciEvent {
       startsAt: startsRaw is String ? DateTime.tryParse(startsRaw) : null,
       durationDays: _asDays(json['durationDays']),
       active: active is bool ? active : true,
+      presenceToggleEnabled: json['presenceToggleEnabled'] == true,
+      groupOutingEndsAt:
+          outingRaw is String ? DateTime.tryParse(outingRaw) : null,
     );
   }
 
@@ -131,6 +162,8 @@ class CciEvent {
       startsAt: _asDateTime(data['startsAt']),
       durationDays: _asDays(data['durationDays']),
       active: active is bool ? active : true,
+      presenceToggleEnabled: data['presenceToggleEnabled'] == true,
+      groupOutingEndsAt: _asDateTime(data['groupOutingEndsAt']),
     );
   }
 

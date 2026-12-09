@@ -12,6 +12,8 @@ enum _PeopleFilter {
   registered,
   checkedIn,
   notCheckedIn,
+  inside,
+  outside,
   emailPending,
   emailSent,
 }
@@ -38,6 +40,14 @@ class _PeoplePageState extends State<PeoplePage> {
     final store = AttendeesScope.of(context);
     final event = store.selectedEvent;
     final days = event?.days ?? 1;
+    final day = event?.suggestedDay() ?? 1;
+    final presenceOn = event?.presenceToggleEnabled ?? false;
+    final filter =
+        (!presenceOn &&
+            (_filter == _PeopleFilter.inside ||
+                _filter == _PeopleFilter.outside))
+        ? _PeopleFilter.registered
+        : _filter;
     final query = _search.text.trim().toLowerCase();
     final people = store.attendees.where((attendee) {
       final matchesQuery =
@@ -45,7 +55,7 @@ class _PeoplePageState extends State<PeoplePage> {
           attendee.name.toLowerCase().contains(query) ||
           attendee.email.toLowerCase().contains(query) ||
           attendee.phone.contains(query);
-      return matchesQuery && _matchesFilter(attendee);
+      return matchesQuery && _matchesFilter(attendee, day: day, filter: filter);
     }).toList();
 
     return Column(
@@ -69,7 +79,8 @@ class _PeoplePageState extends State<PeoplePage> {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   '${store.total} · ${store.checkedInCount} ingresaron · '
-                  '${store.pendingCount} sin ingreso\n'
+                  '${store.pendingCount} sin ingreso'
+                  '${presenceOn ? ' · ${store.insideCountForDay(day)} dentro · ${store.outsideCountForDay(day)} fuera' : ''}\n'
                   '${store.emailSentCount} enviados · '
                   '${store.emailPendingCount} por enviar'
                   '${store.cashCount > 0 ? ' (${store.cashCount} efectivo)' : ''}',
@@ -107,6 +118,10 @@ class _PeoplePageState extends State<PeoplePage> {
               _chip('Todos', _PeopleFilter.registered),
               _chip('Ingresaron', _PeopleFilter.checkedIn),
               _chip('Sin ingreso', _PeopleFilter.notCheckedIn),
+              if (presenceOn) ...[
+                _chip('Dentro', _PeopleFilter.inside),
+                _chip('Fuera', _PeopleFilter.outside),
+              ],
               _chip('Por enviar', _PeopleFilter.emailPending),
               _chip('Enviados', _PeopleFilter.emailSent),
             ],
@@ -161,7 +176,11 @@ class _PeoplePageState extends State<PeoplePage> {
                         ),
                       ),
                       isThreeLine: true,
-                      trailing: _trailingChip(attendee),
+                      trailing: _trailingChip(
+                        attendee,
+                        day: day,
+                        presenceOn: presenceOn,
+                      ),
                       onTap: () =>
                           cciPush<void>(context, AttendeePage(id: attendee.id)),
                       onLongPress: () => _confirmDelete(attendee),
@@ -173,15 +192,27 @@ class _PeoplePageState extends State<PeoplePage> {
     );
   }
 
-  Widget _trailingChip(Attendee attendee) {
+  Widget _trailingChip(
+    Attendee attendee, {
+    required int day,
+    required bool presenceOn,
+  }) {
     final emailChip = EmailStatusChip(
       sent: attendee.showsPassAsSent,
       compact: true,
     );
-    return switch (_filter) {
+    final filter =
+        (!presenceOn &&
+            (_filter == _PeopleFilter.inside ||
+                _filter == _PeopleFilter.outside))
+        ? _PeopleFilter.registered
+        : _filter;
+    return switch (filter) {
       _PeopleFilter.registered ||
       _PeopleFilter.checkedIn ||
-      _PeopleFilter.notCheckedIn => SizedBox(
+      _PeopleFilter.notCheckedIn ||
+      _PeopleFilter.inside ||
+      _PeopleFilter.outside => SizedBox(
         width: 92,
         child: Align(
           alignment: Alignment.centerRight,
@@ -191,7 +222,10 @@ class _PeoplePageState extends State<PeoplePage> {
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               emailChip,
-              StatusChip(checkedIn: attendee.checkedIn, compact: true),
+              if (presenceOn && attendee.checkedInOnDay(day))
+                _PresenceChip(inside: attendee.isInsideOnDay(day))
+              else
+                StatusChip(checkedIn: attendee.checkedIn, compact: true),
             ],
           ),
         ),
@@ -231,18 +265,35 @@ class _PeoplePageState extends State<PeoplePage> {
     );
   }
 
-  bool _matchesFilter(Attendee attendee) {
-    return switch (_filter) {
+  bool _matchesFilter(
+    Attendee attendee, {
+    required int day,
+    required _PeopleFilter filter,
+  }) {
+    return switch (filter) {
       _PeopleFilter.registered => true,
       _PeopleFilter.checkedIn => attendee.checkedIn,
       _PeopleFilter.notCheckedIn => !attendee.checkedIn,
+      _PeopleFilter.inside =>
+        attendee.checkedInOnDay(day) && attendee.isInsideOnDay(day),
+      _PeopleFilter.outside =>
+        attendee.checkedInOnDay(day) && !attendee.isInsideOnDay(day),
       _PeopleFilter.emailPending => attendee.needsPassDelivery,
       _PeopleFilter.emailSent => attendee.showsPassAsSent,
     };
   }
 
   Widget _chip(String label, _PeopleFilter filter) {
-    final selected = _filter == filter;
+    final presenceOn =
+        AttendeesScope.of(context).selectedEvent?.presenceToggleEnabled ??
+        false;
+    final effective =
+        (!presenceOn &&
+            (_filter == _PeopleFilter.inside ||
+                _filter == _PeopleFilter.outside))
+        ? _PeopleFilter.registered
+        : _filter;
+    final selected = effective == filter;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
@@ -257,6 +308,31 @@ class _PeoplePageState extends State<PeoplePage> {
         ),
         side: const BorderSide(color: CciColors.line),
         onSelected: (_) => setState(() => _filter = filter),
+      ),
+    );
+  }
+}
+
+class _PresenceChip extends StatelessWidget {
+  const _PresenceChip({required this.inside});
+
+  final bool inside;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: (inside ? CciColors.ok : CciColors.warn).withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        inside ? 'Dentro' : 'Fuera',
+        style: TextStyle(
+          color: inside ? CciColors.ok : CciColors.warn,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

@@ -10,7 +10,7 @@ import 'scope.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
 
-/// Home al estilo CCI SPS (`pantallas/inicio.dart`): marca + hero + Explorar.
+/// Home: marca compacta + Explorar (Eventos / Importar) + acceso a Ajustes.
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -29,7 +29,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   static const double _kInicioLogoScale = 0.7;
   var _eventsMenuOpen = false;
 
-  late final AnimationController _heroAnimationController;
   late final AnimationController _textAnimationController;
   late final AnimationController _headerLogoController;
   late final Animation<double> _textOpacityAnimation;
@@ -50,10 +49,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _heroAnimationController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
     _textAnimationController = AnimationController(
       duration: const Duration(milliseconds: 1000),
       vsync: this,
@@ -93,20 +88,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
     _textAnimationController.addListener(_onTextProgressForLogo);
 
-    Future<void>.delayed(const Duration(milliseconds: 500), () {
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
       if (!mounted) return;
-      _heroAnimationController.forward();
-      Future<void>.delayed(const Duration(milliseconds: 100), () {
-        if (!mounted) return;
-        _textAnimationController.forward();
-      });
+      _textAnimationController.forward();
     });
   }
 
   @override
   void dispose() {
     _textAnimationController.removeListener(_onTextProgressForLogo);
-    _heroAnimationController.dispose();
     _textAnimationController.dispose();
     _headerLogoController.dispose();
     super.dispose();
@@ -303,37 +293,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(contentWidth: panelWidth, logoL: logoL),
-                SizedBox(height: wide ? 28 : size.height * 0.018),
-                if (wide)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: _buildHero(
-                          contentWidth: panelWidth * 0.52,
-                          screenHeight: size.height,
-                          pad: pad,
-                          compact: true,
-                        ),
-                      ),
-                      const SizedBox(width: 36),
-                      Expanded(
-                        flex: 4,
-                        child: _buildExplore(contentWidth: panelWidth * 0.42),
-                      ),
-                    ],
-                  )
-                else ...[
-                  _buildHero(
-                    contentWidth: panelWidth,
-                    screenHeight: size.height,
-                    pad: pad,
-                    compact: false,
-                  ),
-                  SizedBox(height: size.height * 0.03),
-                  _buildExplore(contentWidth: panelWidth),
-                ],
+                SizedBox(height: wide ? 28 : 20),
+                _buildExplore(contentWidth: panelWidth),
                 SizedBox(height: wide ? 24 : size.height * 0.04),
               ],
             ),
@@ -425,48 +386,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildHero({
-    required double contentWidth,
-    required double screenHeight,
-    required double pad,
-    required bool compact,
-  }) {
-    final mapWidth = compact
-        ? contentWidth.clamp(0.0, 440.0)
-        : (contentWidth - (pad * 0.15)).clamp(0.0, contentWidth);
-    return FadeTransition(
-      opacity: _heroAnimationController,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('MOSTREMOS', style: cciHeroSmall(contentWidth)),
-          SizedBox(height: compact ? 10 : screenHeight * 0.015),
-          Text('EL AMOR', style: cciHero(contentWidth)),
-          SizedBox(height: compact ? 4 : screenHeight * 0.008),
-          Text('DE DIOS', style: cciHero(contentWidth)),
-          SizedBox(height: compact ? 10 : screenHeight * 0.015),
-          Text('PARA QUE EL MUNDO CREA', style: cciHeroSmall(contentWidth)),
-          SizedBox(height: compact ? 20 : screenHeight * 0.03),
-          Align(
-            alignment: compact ? Alignment.centerLeft : Alignment.center,
-            child: Image.asset(
-              CciAssets.mundo,
-              width: mapWidth,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return Icon(
-                  Icons.public,
-                  size: contentWidth * 0.3,
-                  color: CciColors.white,
-                );
-              },
-            ),
-          ),
-        ],
-      ),
     );
   }
 

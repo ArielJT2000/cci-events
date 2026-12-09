@@ -21,6 +21,70 @@ class EventDetailPage extends StatelessWidget {
   final VoidCallback onOpenPeople;
   final VoidCallback onOpenScan;
 
+  Future<void> _togglePresence(BuildContext context, CciEvent event) async {
+    final store = AttendeesScope.of(context);
+    final next = event.copyWith(
+      presenceToggleEnabled: !event.presenceToggleEnabled,
+      clearGroupOutingEndsAt: event.presenceToggleEnabled,
+    );
+    final error = await store.updateEvent(next);
+    if (!context.mounted) return;
+    if (error != null) showCciMessage(context, error);
+  }
+
+  Future<void> _startGroupOuting(BuildContext context, CciEvent event) async {
+    final store = AttendeesScope.of(context);
+    final day = event.suggestedDay();
+    final hours = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: CciColors.card,
+        title: const Text('Salida grupal'),
+        content: const Text(
+          'Marca fuera a todos los que están dentro. '
+          'Elige cuánto tiempo tienen para regresar sin aprobación extra.',
+          style: TextStyle(height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 1),
+            child: const Text('1 h'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 2),
+            child: const Text('2 h'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 3),
+            child: const Text('3 h'),
+          ),
+        ],
+      ),
+    );
+    if (hours == null || !context.mounted) return;
+    final count = await store.startGroupOuting(
+      day: day,
+      returnWindow: Duration(hours: hours),
+    );
+    if (!context.mounted) return;
+    showCciMessage(
+      context,
+      count == 0
+          ? 'Nadie estaba dentro. Ventana de regreso abierta $hours h.'
+          : 'Salieron $count · ventana de regreso $hours h.',
+    );
+  }
+
+  Future<void> _endGroupOuting(BuildContext context) async {
+    await AttendeesScope.of(context).endGroupOuting();
+    if (!context.mounted) return;
+    showCciMessage(context, 'Ventana de salida grupal cerrada.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AttendeesScope.of(context);
@@ -47,6 +111,8 @@ class EventDetailPage extends StatelessWidget {
     final selected = event;
     final days = selected.days;
     final cash = store.cashCount;
+    final day = selected.suggestedDay();
+    final presenceOn = selected.presenceToggleEnabled;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -95,16 +161,94 @@ class EventDetailPage extends StatelessWidget {
               ),
             ],
           ),
+          if (presenceOn) ...[
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.65,
+              children: [
+                StatCard(
+                  label: 'Dentro',
+                  value: '${store.insideCountForDay(day)}',
+                  color: CciColors.ok,
+                ),
+                StatCard(
+                  label: 'Fuera',
+                  value: '${store.outsideCountForDay(day)}',
+                  color: CciColors.warn,
+                ),
+              ],
+            ),
+          ],
           if (days > 1) ...[
             const SizedBox(height: 16),
-            for (var day = 1; day <= days; day++) ...[
+            for (var d = 1; d <= days; d++) ...[
               _DayStatRow(
-                day: day,
-                entered: store.checkedInCountForDay(day),
-                pending: store.pendingCountForDay(day),
-                suggested: selected.suggestedDay() == day,
+                day: d,
+                entered: store.checkedInCountForDay(d),
+                pending: store.pendingCountForDay(d),
+                suggested: selected.suggestedDay() == d,
               ),
-              if (day < days) const SizedBox(height: 10),
+              if (d < days) const SizedBox(height: 10),
+            ],
+          ],
+          const SizedBox(height: 22),
+          Text(
+            'Presencia',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Control de salida/reingreso'),
+            subtitle: Text(
+              presenceOn
+                  ? 'El QR alterna dentro ↔ fuera tras el primer ingreso del día.'
+                  : 'Un ingreso por día; re-escaneo = ya usado.',
+              style: const TextStyle(color: CciColors.muted, fontSize: 13),
+            ),
+            value: presenceOn,
+            activeThumbColor: CciColors.orange,
+            onChanged: (_) => _togglePresence(context, selected),
+          ),
+          if (presenceOn) ...[
+            const SizedBox(height: 8),
+            if (selected.hasActiveGroupOuting) ...[
+              Text(
+                'Salida grupal activa hasta '
+                '${selected.groupOutingEndsAt!.toLocal().hour.toString().padLeft(2, '0')}:'
+                '${selected.groupOutingEndsAt!.toLocal().minute.toString().padLeft(2, '0')}',
+                style: const TextStyle(
+                  color: CciColors.ok,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 10),
+              CciButton(
+                label: 'Cerrar ventana de regreso',
+                icon: Icons.timer_off_outlined,
+                primary: false,
+                onPressed: () => _endGroupOuting(context),
+              ),
+            ] else ...[
+              const Text(
+                'Traslado: marca fuera a todos los que están dentro '
+                'y abre una ventana de regreso.',
+                style: TextStyle(color: CciColors.muted, fontSize: 13, height: 1.35),
+              ),
+              const SizedBox(height: 10),
+              CciButton(
+                label: 'Iniciar salida grupal',
+                icon: Icons.directions_walk,
+                primary: false,
+                onPressed: () => _startGroupOuting(context, selected),
+              ),
             ],
           ],
           const SizedBox(height: 22),

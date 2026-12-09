@@ -3,9 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app/theme.dart';
 
-/// QR de CCI con el globo en el centro (ECC alta para que escanee).
-///
-/// [onDark]: módulos y logo blancos, sin placa de fondo (para UI oscura).
+/// QR de CCI (ECC alta). En [onDark] solo módulos blancos, sin logo al centro.
 class CciQrCode extends StatelessWidget {
   const CciQrCode({
     super.key,
@@ -17,7 +15,7 @@ class CciQrCode extends StatelessWidget {
   final String data;
   final double size;
 
-  /// QR blanco + logo blanco sin fondo, para pantallas oscuras.
+  /// QR blanco sobre fondo oscuro, sin overlay de logo.
   final bool onDark;
 
   @override
@@ -49,15 +47,7 @@ class CciQrCode extends StatelessWidget {
               color: moduleColor,
             ),
           ),
-          if (onDark)
-            Image.asset(
-              CciAssets.logoGloboBlanco,
-              fit: BoxFit.contain,
-              width: logo,
-              height: logo,
-              filterQuality: FilterQuality.high,
-            )
-          else
+          if (!onDark)
             Container(
               width: plate,
               height: plate,

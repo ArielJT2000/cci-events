@@ -1,6 +1,14 @@
 import 'attendee.dart';
+import 'cci_event.dart';
 
-enum CheckInStatus { admitted, alreadyUsed, unknown }
+enum CheckInStatus {
+  admitted,
+  alreadyUsed,
+  unknown,
+  exited,
+  reEntered,
+  needsApproval,
+}
 
 class CheckInResult {
   const CheckInResult({
@@ -49,6 +57,9 @@ CheckInResult applyCheckIn({
   required String staffName,
   required DateTime now,
   int day = 1,
+  bool presenceToggleEnabled = false,
+  bool approveReentry = false,
+  DateTime? groupOutingEndsAt,
 }) {
   final token = tokenFromCode(rawCode);
   if (token == null) {
@@ -69,7 +80,27 @@ CheckInResult applyCheckIn({
   }
 
   final current = attendees[index];
-  if (current.checkedInOnDay(day)) {
+  final who = staffName.trim().isEmpty ? 'Acceso' : staffName.trim();
+  final existing = current.checkInForDay(day);
+
+  if (existing == null) {
+    final updated = current.withDayCheckIn(
+      day: day,
+      at: now,
+      by: who,
+      presence: 'inside',
+    );
+    final next = [...attendees];
+    next[index] = updated;
+    return CheckInResult(
+      status: CheckInStatus.admitted,
+      attendees: next,
+      attendee: updated,
+      day: day,
+    );
+  }
+
+  if (!presenceToggleEnabled) {
     return CheckInResult(
       status: CheckInStatus.alreadyUsed,
       attendees: attendees,
@@ -78,14 +109,62 @@ CheckInResult applyCheckIn({
     );
   }
 
-  final who = staffName.trim().isEmpty ? 'Acceso' : staffName.trim();
-  final updated = current.withDayCheckIn(day: day, at: now, by: who);
+  if (existing.isInside) {
+    final updated = current.withDayPresence(
+      day: day,
+      presence: 'outside',
+      by: who,
+      leftInGroupOuting: false,
+    );
+    final next = [...attendees];
+    next[index] = updated;
+    return CheckInResult(
+      status: CheckInStatus.exited,
+      attendees: next,
+      attendee: updated,
+      day: day,
+    );
+  }
+
+  // Fuera → reingreso. Con salida grupal: auto solo en ventana si salió en el bulk.
+  final outingEnds = groupOutingEndsAt;
+  final hasOuting = outingEnds != null;
+  final windowOpen = hasOuting && now.isBefore(outingEnds);
+  final autoReentry = windowOpen && existing.leftInGroupOuting;
+  if (hasOuting && !autoReentry && !approveReentry) {
+    return CheckInResult(
+      status: CheckInStatus.needsApproval,
+      attendees: attendees,
+      attendee: current,
+      day: day,
+    );
+  }
+
+  final updated = current.withDayPresence(
+    day: day,
+    presence: 'inside',
+    by: who,
+    leftInGroupOuting: false,
+  );
   final next = [...attendees];
   next[index] = updated;
   return CheckInResult(
-    status: CheckInStatus.admitted,
+    status: CheckInStatus.reEntered,
     attendees: next,
     attendee: updated,
     day: day,
   );
+}
+
+/// ¿Hace falta aprobación de staff para reingresar?
+bool reentryNeedsApproval({
+  required CciEvent? event,
+  required DateTime now,
+  bool leftInGroupOuting = false,
+}) {
+  if (event == null || !event.presenceToggleEnabled) return false;
+  final ends = event.groupOutingEndsAt;
+  if (ends == null) return false;
+  final windowOpen = now.isBefore(ends);
+  return !(windowOpen && leftInGroupOuting);
 }

@@ -1,15 +1,47 @@
 class DayCheckIn {
-  const DayCheckIn({required this.at, this.by});
+  const DayCheckIn({
+    required this.at,
+    this.by,
+    this.presence = 'inside',
+    this.leftInGroupOuting = false,
+  });
 
   final DateTime at;
   final String? by;
 
+  /// `inside` | `outside` — presencia en el venue ese día.
+  final String presence;
+  final bool leftInGroupOuting;
+
+  bool get isInside => presence != 'outside';
+
+  DayCheckIn copyWith({
+    DateTime? at,
+    String? by,
+    String? presence,
+    bool? leftInGroupOuting,
+  }) {
+    return DayCheckIn(
+      at: at ?? this.at,
+      by: by ?? this.by,
+      presence: presence ?? this.presence,
+      leftInGroupOuting: leftInGroupOuting ?? this.leftInGroupOuting,
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'by': by,
+    'presence': presence,
+    'leftInGroupOuting': leftInGroupOuting,
   };
 
-  Map<String, Object?> toFirestore() => {'at': at.toUtc(), 'by': by};
+  Map<String, Object?> toFirestore() => {
+    'at': at.toUtc(),
+    'by': by,
+    'presence': presence,
+    'leftInGroupOuting': leftInGroupOuting,
+  };
 
   static DayCheckIn? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -17,7 +49,13 @@ class DayCheckIn {
     final at = _asDateTime(json['at']);
     if (at == null) return null;
     final by = json['by'];
-    return DayCheckIn(at: at, by: by is String ? by : null);
+    final presence = json['presence'];
+    return DayCheckIn(
+      at: at,
+      by: by is String ? by : null,
+      presence: presence == 'outside' ? 'outside' : 'inside',
+      leftInGroupOuting: json['leftInGroupOuting'] == true,
+    );
   }
 
   static DayCheckIn? fromFirestore(Object? raw) {
@@ -26,7 +64,13 @@ class DayCheckIn {
     final at = _asDateTime(json['at']);
     if (at == null) return null;
     final by = json['by'];
-    return DayCheckIn(at: at, by: by is String ? by : null);
+    final presence = json['presence'];
+    return DayCheckIn(
+      at: at,
+      by: by is String ? by : null,
+      presence: presence == 'outside' ? 'outside' : 'inside',
+      leftInGroupOuting: json['leftInGroupOuting'] == true,
+    );
   }
 
   static DateTime? _asDateTime(Object? value) {
@@ -91,6 +135,12 @@ class Attendee {
   bool checkedInOnDay(int day) => checkIns.containsKey(day);
 
   DayCheckIn? checkInForDay(int day) => checkIns[day];
+
+  bool isInsideOnDay(int day) {
+    final entry = checkIns[day];
+    if (entry == null) return false;
+    return entry.isInside;
+  }
 
   String get status => checkedIn ? 'checkedIn' : 'pending';
 
@@ -212,11 +262,38 @@ class Attendee {
     required int day,
     required DateTime at,
     required String by,
+    String presence = 'inside',
+    bool leftInGroupOuting = false,
   }) {
     return copyWith(
       checkIns: {
         ...checkIns,
-        day: DayCheckIn(at: at, by: by),
+        day: DayCheckIn(
+          at: at,
+          by: by,
+          presence: presence,
+          leftInGroupOuting: leftInGroupOuting,
+        ),
+      },
+    );
+  }
+
+  Attendee withDayPresence({
+    required int day,
+    required String presence,
+    required String by,
+    bool? leftInGroupOuting,
+  }) {
+    final current = checkIns[day];
+    if (current == null) return this;
+    return copyWith(
+      checkIns: {
+        ...checkIns,
+        day: current.copyWith(
+          presence: presence,
+          by: by,
+          leftInGroupOuting: leftInGroupOuting,
+        ),
       },
     );
   }

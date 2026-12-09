@@ -15,6 +15,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
   final _name = TextEditingController();
   DateTime? _startsAt;
   var _durationDays = 1;
+  var _presenceToggleEnabled = false;
   var _saving = false;
   String? _nameError;
 
@@ -61,6 +62,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
         name: text,
         startsAt: _startsAt,
         durationDays: _durationDays,
+        presenceToggleEnabled: _presenceToggleEnabled,
       );
       if (!mounted) return;
       Navigator.of(context).pop(event);
@@ -142,6 +144,21 @@ class _CreateEventPageState extends State<CreateEventPage> {
                   onSelected: (_) => setState(() => _durationDays = days),
                 ),
             ],
+          ),
+          const SizedBox(height: 20),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Control de salida/reingreso'),
+            subtitle: Text(
+              _presenceToggleEnabled
+                  ? 'Tras el primer ingreso, cada escaneo alterna dentro ↔ fuera.'
+                  : 'Un ingreso por día; re-escaneo = ya usado.',
+              style: const TextStyle(color: CciColors.muted, fontSize: 13),
+            ),
+            value: _presenceToggleEnabled,
+            activeThumbColor: CciColors.orange,
+            onChanged: (value) =>
+                setState(() => _presenceToggleEnabled = value),
           ),
           const SizedBox(height: 24),
           CciButton(

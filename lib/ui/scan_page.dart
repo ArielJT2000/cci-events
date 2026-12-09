@@ -37,7 +37,7 @@ class _ScanPageState extends State<ScanPage> {
     return (_dayOverride ?? event.suggestedDay()).clamp(1, event.days);
   }
 
-  Future<void> _handle(String raw) async {
+  Future<void> _handle(String raw, {bool approveReentry = false}) async {
     final code = raw.trim();
     if (code.isEmpty || _locked) return;
 
@@ -75,8 +75,54 @@ class _ScanPageState extends State<ScanPage> {
     if (!mounted) return;
 
     final day = _currentDay();
-    final result = await AttendeesScope.of(context).checkIn(code, day: day);
+    var result = await AttendeesScope.of(
+      context,
+    ).checkIn(code, day: day, approveReentry: approveReentry);
     if (!mounted) return;
+
+    if (result.status == CheckInStatus.needsApproval) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: CciColors.card,
+          title: const Text(
+            '¿Aprobar reingreso?',
+            style: TextStyle(color: CciColors.warn),
+          ),
+          content: Text(
+            result.attendee == null
+                ? 'Fuera de la ventana de regreso o sin salida grupal.'
+                : '${result.attendee!.name}\n\n'
+                      'Fuera de la ventana de regreso o no salió en la salida grupal.',
+            style: const TextStyle(height: 1.35),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('No'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Aprobar'),
+            ),
+          ],
+        ),
+      );
+      if (ok == true && mounted) {
+        result = await AttendeesScope.of(
+          context,
+        ).checkIn(code, day: day, approveReentry: true);
+      } else {
+        _locked = false;
+        if (!mounted) return;
+        try {
+          await _controller.start();
+        } catch (_) {}
+        return;
+      }
+      if (!mounted) return;
+    }
+
     await HapticFeedback.mediumImpact();
     if (!mounted) return;
 
@@ -85,17 +131,24 @@ class _ScanPageState extends State<ScanPage> {
     final title = switch (result.status) {
       CheckInStatus.admitted =>
         days > 1 ? 'Ingreso día $day' : 'Ingreso registrado',
+      CheckInStatus.exited => 'Salida',
+      CheckInStatus.reEntered => 'Reingreso',
       CheckInStatus.alreadyUsed =>
         days > 1 ? 'Ya ingresó el día $day' : 'Este pase ya se usó',
+      CheckInStatus.needsApproval => 'Reingreso pendiente',
       CheckInStatus.unknown => 'Código no registrado',
     };
     final color = switch (result.status) {
-      CheckInStatus.admitted => CciColors.ok,
-      CheckInStatus.alreadyUsed => CciColors.warn,
+      CheckInStatus.admitted || CheckInStatus.reEntered => CciColors.ok,
+      CheckInStatus.exited => CciColors.orange,
+      CheckInStatus.alreadyUsed || CheckInStatus.needsApproval =>
+        CciColors.warn,
       CheckInStatus.unknown => CciColors.bad,
     };
     final detail = switch (result.status) {
-      CheckInStatus.admitted =>
+      CheckInStatus.admitted ||
+      CheckInStatus.exited ||
+      CheckInStatus.reEntered =>
         attendee == null
             ? 'Listo.'
             : days > 1
@@ -109,6 +162,8 @@ class _ScanPageState extends State<ScanPage> {
                 if (entry == null) return attendee.name;
                 return '${attendee.name}\nEntró el ${formatWhen(entry.at)}\nRegistró: ${entry.by ?? 'Acceso'}';
               }(),
+      CheckInStatus.needsApproval =>
+        attendee?.name ?? 'Se necesita aprobación de staff.',
       CheckInStatus.unknown => 'Revisa que el QR sea de este evento.',
     };
 
@@ -165,16 +220,17 @@ class _ScanPageState extends State<ScanPage> {
     final days = event?.days ?? 1;
     final day = _currentDay();
     final checkInOpen = event?.isCheckInOpen() ?? true;
+    final presenceOn = event?.presenceToggleEnabled ?? false;
 
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              'Entrada',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+              presenceOn ? 'Acceso' : 'Entrada',
+              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
             ),
           ),
         ),
@@ -200,6 +256,27 @@ class _ScanPageState extends State<ScanPage> {
               ),
             ),
           ),
+          if (presenceOn)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  event.hasActiveGroupOuting
+                      ? 'Salida/reingreso · ventana grupal activa · '
+                            'Dentro ${store.insideCountForDay(day)} · '
+                            'Fuera ${store.outsideCountForDay(day)}'
+                      : 'Salida/reingreso activo · '
+                            'Dentro ${store.insideCountForDay(day)} · '
+                            'Fuera ${store.outsideCountForDay(day)}',
+                  style: const TextStyle(
+                    color: CciColors.ok,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
           if (days > 1) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
